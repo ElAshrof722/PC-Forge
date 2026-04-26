@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useOrders, useProducts, placeOrder } from '../lib/data';
-import { Plus, X, ShoppingBag } from 'lucide-react';
+import { Plus, X, ShoppingBag, AlertCircle } from 'lucide-react';
 import { Product } from '../lib/types';
+import { useAuth } from '../components/Auth';
 
 export default function Orders() {
-  const { orders, loading: oLoading } = useOrders();
-  const { products, loading: pLoading } = useProducts();
+  const { orders, loading: oLoading, error: oError } = useOrders();
+  const { products, loading: pLoading, error: pError } = useProducts();
+  const { user } = useAuth();
+  const apiError = oError || pError;
   const [isModalOpen, setIsModalOpen] = useState(false);
   
   // Create Order Form State
@@ -45,23 +48,20 @@ export default function Orders() {
 
   const handlePlaceOrder = async () => {
     if (cart.length === 0) return;
-    
+
+    setError(null);
     setPlacingOrder(true);
     try {
       const orderItems = cart.map(item => ({
         productId: item.product.id,
         quantity: item.quantity,
-        price: item.product.price, // Lock in price at time of order
       }));
 
-      // create a faster lookup dict
-      const productsDict = products.reduce((acc, p) => ({ ...acc, [p.id]: p }), {} as Record<string, Product>);
-
-      await placeOrder(orderItems, productsDict);
+      await placeOrder(orderItems, user?.uid);
       setIsModalOpen(false);
       setCart([]);
     } catch (err: any) {
-      alert("Failed to place order: " + err.message);
+      setError(err?.message ?? 'Failed to place order');
     } finally {
       setPlacingOrder(false);
     }
@@ -84,6 +84,13 @@ export default function Orders() {
           Create New Order
         </button>
       </header>
+
+      {apiError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>API error: {apiError}. Showing last known data.</span>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col">
         <div className="flex flex-col w-full">
