@@ -1,14 +1,26 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, GoogleAuthProvider, signOut, User } from 'firebase/auth';
-import { auth } from '../firebase';
 import { LogIn, LogOut, Loader2 } from 'lucide-react';
 
+export interface AppUser {
+  uid: string;
+  email: string;
+  displayName: string;
+}
+
 interface AuthContextType {
-  user: User | null;
+  user: AppUser | null;
   loading: boolean;
   signIn: () => Promise<void>;
   logOut: () => Promise<void>;
 }
+
+const STORAGE_KEY = 'pcforge.user';
+
+const DEFAULT_USER: AppUser = {
+  uid: 'local-test-user',
+  email: 'test@pcforge.com',
+  displayName: 'PC Forge Tester',
+};
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -19,48 +31,46 @@ const AuthContext = createContext<AuthContextType>({
 
 export const useAuth = () => useContext(AuthContext);
 
+function loadStoredUser(): AppUser | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AppUser>;
+    if (!parsed?.uid || !parsed.email || !parsed.displayName) return null;
+    return parsed as AppUser;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Check for bypass flag or just auto-login a dummy user for Postman testing
-    const unsubscribe = onAuthStateChanged(auth, (usr) => {
-      if (usr) {
-        setUser(usr);
-      } else {
-        // Auto-login a mock user if we are in development and want to bypass for local testing
-        // This is strictly for the user's "without database" request
-        setUser({
-          uid: 'postman-test-user',
-          email: 'test@pcforge.com',
-          displayName: 'Postman tester',
-          emailVerified: true
-        } as User);
-      }
-      setLoading(false);
-    });
-    return unsubscribe;
+    // Auto-login a local mock user (preserves the existing UX while Firebase Auth is removed).
+    const stored = loadStoredUser() ?? DEFAULT_USER;
+    setUser(stored);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+    }
+    setLoading(false);
   }, []);
 
   const signIn = async () => {
-    try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-    } catch (error: any) {
-      if (
-        error.code === 'auth/cancelled-popup-request' ||
-        error.code === 'auth/popup-closed-by-user'
-      ) {
-        console.warn('Sign in was cancelled by the user.');
-      } else {
-        console.error('Sign in error:', error);
-      }
+    const next = loadStoredUser() ?? DEFAULT_USER;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     }
+    setUser(next);
   };
 
   const logOut = async () => {
-    await signOut(auth);
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem(STORAGE_KEY);
+    }
+    setUser(null);
   };
 
   return (
@@ -95,7 +105,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm py-2.5 px-4 rounded-lg transition-colors"
           >
             <LogIn className="w-4 h-4" />
-            Sign in with Google
+            Continue as Tester
           </button>
         </div>
       </div>
@@ -104,3 +114,5 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   return <>{children}</>;
 }
+
+export { LogOut };

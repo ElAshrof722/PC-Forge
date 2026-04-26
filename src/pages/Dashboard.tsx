@@ -1,14 +1,16 @@
 import React from 'react';
-import { Package, ShoppingCart, DollarSign, TrendingUp } from 'lucide-react';
+import { Package, ShoppingCart, DollarSign, TrendingUp, AlertCircle } from 'lucide-react';
 import { useProducts, useOrders } from '../lib/data';
 
 export default function Dashboard() {
-  const { products, loading: pLoading } = useProducts();
-  const { orders, loading: oLoading } = useOrders();
+  const { products, loading: pLoading, error: pError } = useProducts();
+  const { orders, loading: oLoading, error: oError } = useOrders();
 
   if (pLoading || oLoading) {
     return <div className="text-gray-500">Loading dashboard...</div>;
   }
+
+  const apiError = pError || oError;
 
   const lowStockCount = products.filter(p => p.quantity < 5).length;
   const totalRevenue = orders.reduce((sum, order) => sum + order.totalPrice, 0);
@@ -28,7 +30,14 @@ export default function Dashboard() {
           <p className="text-sm text-gray-500 mt-1">Real-time inventory and sales summary</p>
         </div>
       </header>
-      
+
+      {apiError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>API error: {apiError}. Showing last known data.</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {stats.map((stat, i) => (
           <div key={i} className="bg-white rounded-xl border border-gray-200 p-5">

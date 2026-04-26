@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { useProducts, addProduct, updateProduct, deleteProduct } from '../lib/data';
-import { Plus, Edit2, Trash2, X, PlusCircle, Package, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, PlusCircle, Package, Search, AlertCircle, Loader2 } from 'lucide-react';
 import { Product } from '../lib/types';
 
 export default function Products() {
-  const { products, loading } = useProducts();
+  const { products, loading, error: apiError } = useProducts();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const filteredProducts = products.filter(p => p.name.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -21,6 +24,7 @@ export default function Products() {
   const categoryOptions = ["CPU", "GPU", "RAM", "Motherboard", "Storage", "Power Supply", "Case", "Cooling", "Peripherals"];
 
   const openModal = (product?: Product) => {
+    setFormError(null);
     if (product) {
       setEditingProduct(product);
       setFormData({ name: product.name, category: product.category, price: product.price, quantity: product.quantity });
@@ -31,29 +35,39 @@ export default function Products() {
     setIsModalOpen(true);
   };
 
-  const closeModal = () => setIsModalOpen(false);
+  const closeModal = () => {
+    if (submitting) return;
+    setIsModalOpen(false);
+    setFormError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
     try {
       if (editingProduct) {
         await updateProduct(editingProduct.id, formData);
       } else {
         await addProduct(formData);
       }
-      closeModal();
+      setIsModalOpen(false);
     } catch (err: any) {
-      alert("Error saving product: " + err.message);
+      setFormError(err?.message ?? 'Failed to save product');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("Are you sure you want to delete this product?")) {
-      try {
-        await deleteProduct(id);
-      } catch (err: any) {
-        alert("Delete failed: " + err.message);
-      }
+    if (!confirm('Are you sure you want to delete this product?')) return;
+    setDeletingId(id);
+    try {
+      await deleteProduct(id);
+    } catch (err: any) {
+      alert('Delete failed: ' + (err?.message ?? 'unknown error'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -86,6 +100,13 @@ export default function Products() {
           </button>
         </div>
       </header>
+
+      {apiError && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>API error: {apiError}. Showing last known data.</span>
+        </div>
+      )}
 
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col">
         <div className="overflow-x-auto w-full">
@@ -130,8 +151,13 @@ export default function Products() {
                       <button onClick={() => openModal(product)} className="p-1.5 text-gray-400 hover:text-blue-600 rounded-md transition-colors" title="Edit">
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleDelete(product.id)} className="p-1.5 text-gray-400 hover:text-red-600 rounded-md transition-colors" title="Delete">
-                        <Trash2 className="w-4 h-4" />
+                      <button
+                        onClick={() => handleDelete(product.id)}
+                        disabled={deletingId === product.id}
+                        className="p-1.5 text-gray-400 hover:text-red-600 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        title="Delete"
+                      >
+                        {deletingId === product.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                       </button>
                     </td>
                   </tr>
@@ -155,6 +181,12 @@ export default function Products() {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              {formError && (
+                <div className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{formError}</span>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Product Name</label>
                 <input 
@@ -204,18 +236,21 @@ export default function Products() {
                 </div>
               </div>
               <div className="pt-4 flex gap-3">
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   onClick={closeModal}
-                  className="flex-1 px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition"
+                  disabled={submitting}
+                  className="flex-1 px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition disabled:opacity-50"
                 >
                   Cancel
                 </button>
-                <button 
-                  type="submit" 
-                  className="flex-1 px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition"
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 px-4 py-2 text-white bg-blue-600 hover:bg-blue-700 rounded-lg font-medium transition flex items-center justify-center gap-2 disabled:bg-blue-300"
                 >
-                  Save Product
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting ? 'Saving...' : 'Save Product'}
                 </button>
               </div>
             </form>
